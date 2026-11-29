@@ -1,6 +1,7 @@
-import {cities,colors,heroes,samara,profiles,relayOrder} from './data.js?v=45';
-import {load,save} from './store.js?v=45';
-import {startRunner} from './runner.js?v=45';
+import {syncMusic} from './music-crystals.js?v=51';
+import {cities,colors,heroes,samara,profiles,relayOrder} from './data.js?v=51';
+import {load,save} from './store.js?v=51';
+import {startRunner} from './runner.js?v=51';
 
 const app=document.querySelector('#app');
 const panel=document.querySelector('#panel');
@@ -21,7 +22,7 @@ let runner,screen,panelName,audio,noticeTimer,finishScore=0;
 const fmt=n=>Number(n).toLocaleString('ru-RU');
 const total=()=>Object.values(state.best).reduce((sum,value)=>sum+value,0);
 const passed=index=>Object.hasOwn(state.best,index);
-const region=(asset,css='',className='')=>`<div class="region ${className}"><img src="assets/${asset}.webp?v=45" style="${css}" alt=""></div>`;
+const region=(asset,css='',className='')=>`<div class="region ${className}"><img src="assets/${asset}.webp?v=51" style="${css}" alt=""></div>`;
 const cityPhoto=index=>region('landmark-'+index,'','city-photo scene-photo');
 const button=(label,action,kind='')=>`<button type="button" class="${kind}" data-action="${action}">${label}</button>`;
 const brand='<span class="brand"><span class="plus">+</span> ВСБ</span>';
@@ -45,11 +46,11 @@ const views={
   map:()=>`<section class="screen relay-map">
   <header class="relay-map-head">
     <div class="relay-map-brand"><button class="map-back" type="button" data-action="hub" aria-label="Выйти с карты">‹</button><span>❄ Зимний сезон</span></div>
-    <img class="map-hero" src="assets/map-runner.webp?v=45" alt="">
+    <img class="map-hero" src="assets/map-runner.webp?v=51" alt="">
     <div class="relay-map-title"><h1>Карта<br>эстафеты</h1></div>
     <p class="progress-pill"><span aria-hidden="true">✓</span> Города пройдены: ${Object.keys(state.best).length} из ${cities.length}</p>
   </header>
-  <div class="map-frame"><div class="map-image" style="transform:scale(${zoom})"><img src="assets/map-relay.webp?v=45" alt="Зимняя карта России">
+  <div class="map-frame"><div class="map-image" style="transform:scale(${zoom})"><img src="assets/map-relay.webp?v=51" alt="Зимняя карта России">
     ${cities.map((item,i)=>`<button type="button" class="map-dot" style="--x:${[8.8,12.8,20.1,34][i]}%;--y:${[33.9,42.9,57,48.7][i]}%" data-action="city:${i}" aria-label="${item.name}" aria-pressed="${city===i}" data-state="${passed(i)?'done':unlocked(i)?'open':'locked'}">${passed(i)?'✓':unlocked(i)?'●':'·'}</button>`).join('')}
   </div><div class="map-zoom"><button type="button" data-action="zoom-in" aria-label="Увеличить карту">+</button><button type="button" data-action="zoom-out" aria-label="Уменьшить карту">−</button></div></div>
   
@@ -67,7 +68,7 @@ const views={
       if(offset)return `<button type="button" class="hero-peek ${offset<0?'previous':'next'}" data-action="hero-${offset<0?'prev':'next'}" aria-label="Выбрать героя: ${heroes[index]}">${portrait}</button>`;
       return `<article class="profile">${portrait}
       <nav class="hero-chapters" aria-label="История героя"><span>История</span>
-      ${heroEpisodes(index).map(([title,,art],i)=>`<button type="button" data-action="hero-episode:${i}" aria-label="${title}"><img src="assets/${art}.webp?v=45" alt=""></button>`).join('')}</nav>
+      ${heroEpisodes(index).map(([title,,art],i)=>`<button type="button" data-action="hero-episode:${i}" aria-label="${title}"><img src="assets/${art}.webp?v=51" alt=""></button>`).join('')}</nav>
       <div class="abilities">${profile.skills.map((skill,i)=>button(`<b aria-hidden="true">${'✦⚡◆'[i]}</b>${skill}`,'hero-skill:'+i)).join('')}</div></article>`;
     }).join('')}</div>
     <div class="hero-picker">${button('‹','hero-prev')}<strong>${heroes[state.hero]}</strong>${button('›','hero-next')}</div>
@@ -77,7 +78,7 @@ const views={
     ${bar('heroes')}
     <div class="briefing-scene">
       <div class="briefing-heading"><p>${cities[city].name} · 4 этапа</p><h1>Готов к старту?</h1></div>
-      <img src="assets/portrait-${state.hero}.webp?v=45" alt="${heroes[state.hero]}">
+      <img src="assets/portrait-${state.hero}.webp?v=51" alt="${heroes[state.hero]}">
       <p class="briefing-hero">${heroes[state.hero]}</p>
     </div>
     <div class="briefing-controls">
@@ -90,7 +91,7 @@ const views={
   race:()=>`<section class="screen race"><div class="hud"><strong>${cities[city].name}</strong><span>Этап ${stage+1} из 4</span><strong id="score">${fmt(score)}</strong><span id="attempts" aria-label="Осталось попыток: 3">♥♥♥</span><button type="button" data-action="pause" aria-label="Пауза">Ⅱ</button></div><progress class="race-progress" aria-label="Прогресс этапа" value="0" max="1"></progress><div class="race-combo" hidden></div><canvas aria-label="Трасса с тремя дорожками"></canvas><div class="controls">${button('◀','left')}${button('▶','right')}${button('↑','jump')}${button('↓','slide')}${button('⚡ Рывок','dash','race-dash')}</div></section>`,
   handoff:()=>`<section class="screen result ceremony handoff-scene">
     <header><p>Этап ${stage+1} из 4 · ${cities[city].trail[stage]}</p><h1>Передача эстафеты</h1></header>
-    <div class="handoff-shot"><img class="handoff-art" src="assets/handoff-${runners[stage]%2===1?'to-woman':'to-man'}.webp?v=45" alt="${runners[stage]%2===1?'Парень передаёт палочку девушке':'Девушка передаёт палочку парню'}"></div>
+    <div class="handoff-shot"><img class="handoff-art" src="assets/handoff-${runners[stage]%2===1?'to-woman':'to-man'}.webp?v=51" alt="${runners[stage]%2===1?'Парень передаёт палочку девушке':'Девушка передаёт палочку парню'}"></div>
     <div class="handoff-panel">
     <p><strong>${heroes[runners[stage]]} → ${heroes[runners[stage+1]]}</strong> <span>· ${fmt(score)} очков</span></p>
     <p>Передай палочку, когда метка в центре.</p>
@@ -238,8 +239,8 @@ function heroStory(){
   const episodes=heroEpisodes(hero);
   const [title,description,art]=episodes[heroEpisode];
   return `<section class="screen hero-story-view" aria-label="Сторис · ${heroes[hero]}">
-    <img class="hero-story-background" src="assets/${art}.webp?v=45" alt="">
-    ${heroEpisode>0?`<img class="hero-story-person" src="assets/portrait-${hero}.webp?v=45" alt="">`:''}
+    <img class="hero-story-background" src="assets/${art}.webp?v=51" alt="">
+    ${heroEpisode>0?`<img class="hero-story-person" src="assets/portrait-${hero}.webp?v=51" alt="">`:''}
     <div class="story-tap-areas">
       <button type="button" data-action="hero-episode-prev" aria-label="Предыдущая история"></button>
       <button type="button" data-action="hero-episode-next" aria-label="Следующая история"></button>
@@ -285,7 +286,7 @@ function open(name){
 }
 panel.addEventListener('close',()=>{if(!panel.open&&panelName==='pause')runner?.pause(false);});
 panel.addEventListener('change',event=>{
-  if(event.target.id==='sound'){state.sound=event.target.checked;save(state);}
+  if(event.target.id==='sound'){state.sound=event.target.checked;save(state);syncMusic(state.sound);}
 });
 const actions={
   close:()=>panel.close(), settings:()=>open('settings'), share:()=>open('share'),
@@ -344,7 +345,7 @@ function cityGuide(){
   const entry=entries[slide];
   const heading=`<header class="city-guide-head"><span class="brand"><span class="plus">+</span> ВСБ</span><button type="button" data-action="map">‹ К карте</button></header>`;
   return `<section class="screen city-guide">${heading}${entry
-    ?`<article class="city-guide-card">${entry.art?`<img src="assets/${entry.art}.webp?v=45" alt="">`:''}<div class="guide-reading"><h1>${entry.title}</h1><div class="guide-scroll" tabindex="0" aria-label="Описание места">${entry.paragraphs.map(text=>`<p>${text}</p>`).join('')}</div></div></article>`
+    ?`<article class="city-guide-card">${entry.art?`<img src="assets/${entry.art}.webp?v=51" alt="">`:''}<div class="guide-reading"><h1>${entry.title}</h1><div class="guide-scroll" tabindex="0" aria-label="Описание места">${entry.paragraphs.map(text=>`<p>${text}</p>`).join('')}</div></div></article>`
     :`<article class="city-guide-finale"><h1>${passed(city)?'✓ Забег пройден':cities[city].name}</h1>${passed(city)?`<p>${cities[city].name}</p>`:''}${button('Купить авиабилеты','tickets','light')}</article>`}
     <nav class="story-dots" aria-label="Слайды о городе">${[...entries.map(item=>item.title),'Авиабилеты'].map((label,i)=>`<button type="button" aria-label="${label}" aria-current="${i===slide}" data-action="story:${i}"></button>`).join('')}</nav>
   </section>`;
@@ -363,6 +364,7 @@ document.addEventListener('submit',event=>{
   result.hidden=false;
 });
 document.addEventListener('click',event=>{
+  syncMusic(state.sound);
   const action=event.target.closest('[data-action]')?.dataset.action;
   if(!action)return;
   if(action.startsWith('hero-episode:')){heroEpisode=Number(action.slice(13));go('hero-story');return;}

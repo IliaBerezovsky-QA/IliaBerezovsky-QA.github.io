@@ -6,10 +6,26 @@ export function startRunner(canvas,{stage,city,color,hero,onScore,onFinish,onHit
   const end=24+stage*3;
   let attempts=3, charge=1, streak=0, impact=0;
   const patterns=[
-    [[-1,'baton']],[[0,'baton']],[[1,'baton']],[[1,'low'],[0,'baton']],
-    [[0,'high'],[-1,'baton']], [[-1,'low'],[1,'baton']],
-    [[1,'high'],[0,'low'],[-1,'baton']], [[0,'low'],[1,'baton']], [[-1,'high'],[0,'baton']]
+    [[-1,'baton']], [[0,'baton']], [[1,'baton']], [[-1,'cart'],[0,'baton']],
+    [[0,'baton']], [[1,'baton']], [[-1,'baton']], [[0,'scarf']],
+    [[1,'baton']], [[-1,'baton']], [[0,'ball'],[1,'baton']], [[0,'baton']]
   ];
+  // Sprite widths and depths match the obstacle silhouettes in the three-panel render.
+  const obstacleArt={
+    cart:{width:.38,depth:.51,maxScale:1.12},
+    scarf:{width:.92,depth:.56,maxScale:1.04},
+    ball:{width:.245,depth:.73,maxScale:1.06}
+  };
+  for(const [kind,art] of Object.entries(obstacleArt)){
+    art.image=new Image();
+    art.image.src='assets/obstacle-'+kind+'.webp?v=51';
+  }
+  const collisionDepth=.76;
+  function obstacleLane(object){
+    if(object.kind!=='cart')return object.lane;
+    const progress=Math.min(1,Math.max(0,(object.z-.20)/.30));
+    return object.lane-1.55*(1-progress)**2;
+  }
   let wave=0;
   let time=0,previous=0,frame=0,lane=0,position=0,score=0,boost=0,spawn=.55,paused=false,stopped=false;
   let pointer, touch, jump=0, slide=0;
@@ -51,15 +67,11 @@ export function startRunner(canvas,{stage,city,color,hero,onScore,onFinish,onHit
       haze.addColorStop(0,'#2666ac08');haze.addColorStop(1,'#0d326a54');
       ctx.fillStyle=haze;ctx.fillRect(0,0,w,h);
     }
-    function polygon(points,fill){
-      ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-      ctx.closePath();ctx.fillStyle=fill;ctx.fill();
-    }
     const project=(x,z)=>[vanishingX+(w*.55-vanishingX)*z+x*w*(.012+.46*z),vanishingY+(h-vanishingY)*z];
     for(let i=0;i<13;i++){
       const z=((i/13+time*.52)%1)**2;
       const [x,y]=project(0,z);
-      ctx.fillStyle=boost>0?'#76faff75':'#daf3ff20';
+      ctx.fillStyle='#76faff75';
       ctx.fillRect(x-w*z*.46,y,w*z*.92,Math.max(.5,z*2.3));
     }
     const groups=[{at:3.5,side:-1},{at:16,side:1}];
@@ -124,38 +136,52 @@ export function startRunner(canvas,{stage,city,color,hero,onScore,onFinish,onHit
       const phase=1+(time-pass)/4.25;
       if(phase>=0&&phase<=1.12)raceArch(label,.12+.64*phase**1.6,partner);
     }
-    for(const object of objects){
-      const z=object.z;
-      const [x,y]=project(object.lane,z);
-      const size=object.kind==='baton'?8+z*34:12+z*49;
+    function drawObstacle(object){
+      const {kind,z}=object;
+      const {image,width,depth,maxScale}=obstacleArt[kind];
+      if(!image.complete||!image.naturalWidth)return;
+      const scale=Math.min(maxScale,(z+.026)/(depth+.026));
+      const spriteWidth=w*width*scale;
+      const spriteHeight=spriteWidth*image.naturalHeight/image.naturalWidth;
+      const [laneX,y]=project(obstacleLane(object),z);
+      const x=kind==='scarf'?w*.5:laneX;
+      const bounce=kind==='ball'?(reducedMotion?.22:.12+.27*Math.abs(Math.sin(z*Math.PI*3))):0;
+      const lift=spriteHeight*bounce;
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.fillStyle='#12355d60';
+      for(const offset of kind==='scarf'?[-.43,.43]:[0]){
+        ctx.beginPath();
+        ctx.ellipse(spriteWidth*offset,0,spriteWidth*(kind==='scarf'?.065:.46),spriteWidth*.075,0,0,Math.PI*2);
+        ctx.fill();
+      }
+      if(kind==='ball'){
+        ctx.translate(0,-lift-spriteHeight/2);
+        if(!reducedMotion)ctx.rotate((z-depth)*6);
+        ctx.drawImage(image,-spriteWidth/2,-spriteHeight/2,spriteWidth,spriteHeight);
+      }else{
+        if(!reducedMotion&&kind==='scarf')ctx.rotate(Math.sin(time*6)*.008);
+        ctx.drawImage(image,-spriteWidth/2,-spriteHeight,spriteWidth,spriteHeight);
+      }
+      ctx.restore();
+    }
+    // Nearer objects paint over farther ones as the course approaches the runner.
+    for(let index=objects.length-1;index>=0;index--){
+      const object=objects[index];
+      if(object.kind!=='baton'){
+        drawObstacle(object);
+        continue;
+      }
+      const [x,y]=project(object.lane,object.z);
+      const size=8+object.z*34;
       ctx.save();ctx.translate(x,y);
       ctx.fillStyle='#12355d55';ctx.beginPath();ctx.ellipse(0,0,size*.99,size*.19,0,0,Math.PI*2);ctx.fill();
-      if(object.kind==='baton'){
-        ctx.rotate(.32);ctx.translate(0,-size*.25+Math.sin(time*8+z*3)*size*.12);
-        const glow=ctx.createLinearGradient(-size*.23,0,size*.23,0);
-        glow.addColorStop(0,'#0879fc');glow.addColorStop(.51,'#70ffff');glow.addColorStop(1,'#05a2fa');
-        ctx.shadowColor='#2bf9ff';ctx.shadowBlur=size*.68;
-        ctx.fillStyle=glow;ctx.beginPath();ctx.roundRect(-size*.19,-size*.83,size*.38,size*.83,size*.14);ctx.fill();
-        ctx.strokeStyle='#eaffff';ctx.lineWidth=Math.max(1,size*.044);ctx.stroke();
-      }else{
-        const high=object.kind==='high', top=(high?-size*1.5:-size*.54)+Math.sin(time*5+object.lane)*size*.08;
-        const grad=ctx.createLinearGradient(0,top,0,top+size*.35);
-        grad.addColorStop(0,high?'#ffda49':'#d1faff');grad.addColorStop(1,high?'#ed8122':'#27a4ff');
-        ctx.fillStyle='#205ad0';
-        for(const side of [-1,1]){
-          ctx.beginPath();ctx.roundRect(side*size*.73-size*.085,top,size*.17,-top,size*.06);ctx.fill();
-          ctx.beginPath();ctx.roundRect(side*size*.73-size*.18,-size*.13,size*.36,size*.14,size*.055);ctx.fill();
-        }
-        ctx.fillStyle=grad;ctx.beginPath();ctx.roundRect(-size*.91,top,size*1.82,size*.33,size*.10);ctx.fill();
-        ctx.fillStyle=high?'#fff2c1':'#2367de';
-        for(const dx of [-.48,0,.48]){
-          polygon([[size*(dx-.15),top],[size*dx,top],[size*(dx+.15),top+size*.33],[size*dx,top+size*.33]],ctx.fillStyle);
-        }
-        ctx.fillStyle=Math.sin(time*8+object.lane)>0?'#ecffff':'#63beff';
-        for(const side of [-1,1]){
-          ctx.beginPath();ctx.arc(side*size*.73,top+size*.16,Math.max(1,size*.048),0,Math.PI*2);ctx.fill();
-        }
-      }
+      ctx.rotate(.32);ctx.translate(0,-size*.25+Math.sin(time*8+object.z*3)*size*.12);
+      const glow=ctx.createLinearGradient(-size*.23,0,size*.23,0);
+      glow.addColorStop(0,'#0879fc');glow.addColorStop(.51,'#70ffff');glow.addColorStop(1,'#05a2fa');
+      ctx.shadowColor='#2bf9ff';ctx.shadowBlur=size*.68;
+      ctx.fillStyle=glow;ctx.beginPath();ctx.roundRect(-size*.19,-size*.83,size*.38,size*.83,size*.14);ctx.fill();
+      ctx.strokeStyle='#eaffff';ctx.lineWidth=Math.max(1,size*.044);ctx.stroke();
       ctx.restore();
     }
     const [x,y]=project(position,.74);
@@ -167,21 +193,61 @@ export function startRunner(canvas,{stage,city,color,hero,onScore,onFinish,onHit
     const mirrored=woman&&running&&step%2===1;
     const height=Math.min(h*.26,w*.56);
     const lift=jump?Math.sin(Math.PI*jump/(hero===3?.94:.7))*height*.42:0;
+    const bob=woman&&running?Math.sin(stepProgress*Math.PI)*height*.025:0;
+    const feetY=y-lift-bob;
     ctx.fillStyle='#183c6b55';ctx.beginPath();ctx.ellipse(x,y,height*.21,height*.053,0,0,Math.PI*2);ctx.fill();
+    ctx.save();
+    ctx.translate(x,feetY);
+    const auraRadius=height*.31;
+    const aura=ctx.createRadialGradient(0,-height*.035,0,0,-height*.035,auraRadius);
+    aura.addColorStop(0,'#85f4ff72');
+    aura.addColorStop(.46,'#199dff36');
+    aura.addColorStop(1,'#067eff00');
+    ctx.fillStyle=aura;
+    ctx.fillRect(-auraRadius,-auraRadius-height*.035,auraRadius*2,auraRadius*2);
+    if(!reducedMotion){
+      const length=height*.44;
+      const drift=(position-lane)*height*.32;
+      const trail=ctx.createLinearGradient(0,-height*.04,drift,length);
+      trail.addColorStop(0,'#d5ffff');
+      trail.addColorStop(.36,'#31cfffaa');
+      trail.addColorStop(1,'#127eff00');
+      ctx.strokeStyle=trail;
+      ctx.lineCap='round';
+      ctx.lineWidth=Math.max(1.4,height*.022);
+      for(const side of [-1,1]){
+        const foot=side*height*.068;
+        const sway=Math.sin(time*13+side*1.6)*height*.047;
+        ctx.beginPath();
+        ctx.moveTo(foot,-height*.034);
+        ctx.quadraticCurveTo(foot+drift*.40+sway,length*.48,foot+drift+side*height*.09,length);
+        ctx.stroke();
+      }
+      for(let i=0;i<10;i++){
+        const age=(time*2.5+i*.618)%1;
+        const spread=Math.sin(i*5.1)*height*(.066+age*.15);
+        ctx.globalAlpha=(1-age)*.95;
+        ctx.fillStyle=i%3===0?'#d5ffff':'#54dcff';
+        ctx.beginPath();
+        ctx.arc(drift*age+spread,length*age,height*(.004+.005*(1-age)),0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
     if(sprite.complete&&sprite.naturalWidth){
       const width=height*sprite.naturalWidth/sprite.naturalHeight;
       const poseHeight=slide?height*.66:height;
       const poseWidth=slide?width*.66:width;
       ctx.save();
-      if(boost>0){ctx.shadowColor='#24dbff';ctx.shadowBlur=22;}
+      ctx.shadowColor='#44dfff';
+      ctx.shadowBlur=height*.085;
       if(impact>0)ctx.globalAlpha=.65;
-      const bob=woman&&running?Math.sin(stepProgress*Math.PI)*height*.025:0;
-      ctx.translate(x,y-lift-bob);
+      ctx.translate(x,feetY);
       if(mirrored)ctx.scale(-1,1);
       ctx.drawImage(sprite,-poseWidth/2,-poseHeight,poseWidth,poseHeight);
       ctx.restore();
     }
-    if(boost>0&&!reducedMotion){
+    if(!reducedMotion){
       ctx.save();
       ctx.strokeStyle='#a0fbff9e';ctx.lineWidth=2;
       for(let i=0;i<14;i++){
@@ -232,23 +298,25 @@ export function startRunner(canvas,{stage,city,color,hero,onScore,onFinish,onHit
       const advance=dt*(boost>0?1.85:1);
       time+=advance;position+=(lane-position)*Math.min(1,dt*(hero===0?21:14));
       if(time>=spawn&&time<end-3){
-        const pattern=patterns[(wave+stage)%patterns.length];
+        const pattern=patterns[wave%patterns.length];
         for(const [track,kind] of pattern)objects.push({lane:track,z:0,kind});
         wave++;
         spawn+=.85-stage*.083;
       }
       for(let i=objects.length-1;i>=0;i--){
         const object=objects[i];object.z+=advance*(.45+stage*.045);
-        if(object.z<.76)continue;
-        if(Math.abs(position-object.lane)<.49){
-          const hit=boost<=0&&((object.kind==='low'&&!jump)||(object.kind==='high'&&!slide));
+        if(object.z<collisionDepth)continue;
+        const {kind}=object;
+        const inPath=kind==='scarf'||Math.abs(position-obstacleLane(object))<.49;
+        if(inPath){
+          const hit=boost<=0&&(kind==='cart'||(kind==='ball'&&!jump)||(kind==='scarf'&&!slide));
           if(!hit){
             streak++;
             charge=Math.min(1,charge+(object.kind==='baton'?.35:.18));
           }else{streak=0;impact=.25;}
           const multiplier=Math.min(4,1+Math.floor(streak/3));
           const points=(object.kind==='baton'?(hero===2?65:50):30)*multiplier;
-          if(!hit)rewards.push({lane:object.lane,points,age:0});
+          if(!hit)rewards.push({lane:kind==='scarf'?lane:object.lane,points,age:0});
           score=Math.max(0,score+(hit?-35:points));onScore(score);onSound(hit?160:720);
           if(hit){
             attempts--;
